@@ -51,5 +51,5 @@ export async function liens(chemins) { // liens valables 2 minutes
   return l.map((x) => BASE + '/storage/v1' + x.signedURL);
 }
 export const telecharger = async (chemin) => (await connecte('/storage/v1/object/authenticated/documents/' + chemin, { delai: 90000 })).blob();
-export const fonction = async (nom, o = {}, delai = 120000) => (await connecte('/functions/v1/serveur/' + nom + '?forceFunctionRegion=eu-west-3', { method: 'POST', headers: json, body: JSON.stringify(o), delai })).json();
+export const fonction = async (nom, o = {}, delai = 120000) => (await connecte('/functions/v1' + (nom[0] === '/' ? nom : '/serveur/' + nom) + '?forceFunctionRegion=eu-west-3', { method: 'POST', headers: json, body: JSON.stringify(o), delai })).json();
 export const clePush = async () => (await (await appel('/functions/v1/serveur/cle-push')).json()).cle;

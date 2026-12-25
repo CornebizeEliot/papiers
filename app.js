@@ -1,6 +1,6 @@
 import * as api from './api.js';
 import * as o from './outils.js';
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 
 // ---------- petits outils d'affichage ----------
 class Brut { constructor(s) { this.s = s; } }
@@ -15,6 +15,7 @@ const TRACES = {
   photo: '<path class="p" d="M3 10a3 3 0 0 1 3-3h1.6L9 4.8h6L16.4 7H18a3 3 0 0 1 3 3v6.5a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3z"/><circle class="v" cx="12" cy="13" r="3.4"/>',
   image: '<rect class="p" x="3.5" y="4.5" width="17" height="15" rx="4"/><path class="v" d="M6.8 16l3.7-4.2 2.6 2.6 1.6-1.6 2.6 3"/>',
   pdf: '<path class="p" d="M5.5 6a3 3 0 0 1 3-3H14l4.5 4.5V18a3 3 0 0 1-3 3h-7a3 3 0 0 1-3-3z"/><path class="v" d="M9 12.5h6M9 16h4"/>',
+  micro: '<rect class="p" x="8.5" y="3" width="7" height="11.5" rx="3.5"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/>',
   agrandir: '<path d="M9 4.5H6.5a2 2 0 0 0-2 2V9M15 4.5h2.5a2 2 0 0 1 2 2V9M9 19.5H6.5a2 2 0 0 1-2-2V15M15 19.5h2.5a2 2 0 0 0 2-2V15"/>'
 };
 const icone = (n) => new Brut(`<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${TRACES[n]}</svg>`);
@@ -24,6 +25,7 @@ const VIGNETTES = {
   courrier: ['#dcefe4', '<rect x="9" y="20" width="36" height="27" rx="5" fill="#fff"/><path d="M11 24l16 12 16-12" stroke="#2f8157" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
   identite: ['#5b2333', '<circle cx="27" cy="30" r="9" fill="none" stroke="#f0cf8d" stroke-width="2.4"/><path d="M18 30h18M27 21c-5 5-5 13 0 18M27 21c5 5 5 13 0 18M20 50h14" stroke="#f0cf8d" stroke-width="2" fill="none" stroke-linecap="round"/>'],
   garantie: ['#d5e9ee', '<path d="M27 13l15 5v13c0 10-7 17-15 21-8-4-15-11-15-21V18z" fill="#fff"/><path d="M20 32l5 5 10-11" stroke="#257186" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>'],
+  evenement: ['#fbe3dc', '<rect x="11" y="16" width="32" height="36" rx="6" fill="#fff"/><path d="M11 27h32" stroke="#e6b3a4" stroke-width="2.4"/><path d="M20 12v8M34 12v8" stroke="#a8432a" stroke-width="3" stroke-linecap="round"/><circle cx="27" cy="39" r="5" fill="#a8432a"/>'],
   autre: ['#e6e8e8', '<rect x="13" y="13" width="28" height="42" rx="4" fill="#fff"/><path d="M18 22h18M18 28h18M18 34h18M18 40h10" stroke="#b4b9bb" stroke-width="2.4" stroke-linecap="round"/>']
 };
 const vignette = (t) => new Brut(`<span class="mini" style="background:${VIGNETTES[t][0]}"><svg class="doc" viewBox="0 0 54 66" aria-hidden="true">${VIGNETTES[t][1]}</svg></span>`);
@@ -34,6 +36,7 @@ const PHRASES = {
   mot_de_passe_court: 'Le mot de passe doit faire au moins 10 caractères.', mot_de_passe_faible: 'Ce mot de passe est trop facile à deviner.', compte_existant: 'Un compte existe déjà avec cet e-mail.',
   over_request_rate_limit: 'Trop d’essais. Réessayer dans quelques minutes.', connexion_requise: 'Il faut se reconnecter.',
   cle_absente: 'La lecture par l’IA n’est pas encore activée.', limite_personne: 'Limite de lectures atteinte pour aujourd’hui.', limite_globale: 'La lecture est très demandée aujourd’hui. Elle reprendra demain.',
+  phrase: 'Dire ou écrire une phrase courte.', date_telephone: 'La date du téléphone semble fausse. La vérifier dans ses réglages.',
   ia_occupee: 'L’IA est occupée. Réessayer dans une minute.', lecture_impossible: 'L’IA n’a pas réussi à lire ce document.', trop_long: 'Ce document est trop long pour être lu.', fichier_absent: 'Une page n’est pas bien arrivée. Réessayer.'
 };
 const phrase = (e) => PHRASES[e.code] || 'Quelque chose n’a pas marché. Réessayer.';
@@ -56,7 +59,7 @@ function brancher(zone, actions) {
 }
 
 // ---------- données ----------
-const COLONNES = 'id,statut,type,action,titre,organisme,date_document,date_echeance,preavis_nombre,preavis_unite,montant,devise,montant_periode,resume,incertains,note_date,autres_dates,rappels,lu_par_ia,cree_le';
+const COLONNES = 'id,statut,type,action,titre,organisme,date_document,date_echeance,preavis_nombre,preavis_unite,montant,devise,montant_periode,resume,incertains,note_date,autres_dates,rappels,lu_par_ia,cree_le,repete,dicte';
 let docs = [], profil = null, ajoutEnCours = null, dernierEcran = 'accueil', rechercheEnCours = '';
 async function charger() {
   [docs, [profil]] = await Promise.all([api.lireTable('documents', `select=${COLONNES}&order=cree_le.desc&limit=2000`), api.lireTable('profils', 'select=fuseau,consentement_ia')]);
@@ -66,7 +69,7 @@ async function charger() {
   if (profil && f && f !== profil.fuseau) api.modifier('profils', 'user_id=eq.' + api.moi().id, { fuseau: f }).then(() => { profil.fuseau = f; }).catch(() => {});
 }
 const remplacer = (d) => { const i = docs.findIndex((x) => x.id === d.id); i < 0 ? docs.unshift(d) : docs[i] = d; };
-const CHAMPS = ['type', 'action', 'titre', 'organisme', 'date_document', 'date_echeance', 'preavis_nombre', 'preavis_unite', 'montant', 'devise', 'montant_periode', 'resume', 'incertains', 'rappels'];
+const CHAMPS = ['type', 'action', 'titre', 'organisme', 'date_document', 'date_echeance', 'preavis_nombre', 'preavis_unite', 'montant', 'devise', 'montant_periode', 'resume', 'incertains', 'rappels', 'repete'];
 async function enregistrer(d, plus = {}) {
   const [r] = await api.modifier('documents', `id=eq.${d.id}&select=${COLONNES}`, { ...Object.fromEntries(CHAMPS.map((c) => [c, d[c]])), ...plus });
   if (!r) throw new api.Erreur('introuvable'); remplacer(r); return r;
@@ -90,8 +93,9 @@ function porte(invite = false, message = '') {
 }
 const cleChoix = () => 'choix-ia-' + api.moi().id;
 function explication(retour) {
+  fermerFeuille();
   rendre(h`<div class="porte"><h1>Lecture par l’IA</h1><p>À savoir avant le premier document.</p><ul>
-    <li>Pour remplir les dates à ta place, l’app envoie les photos du document à Anthropic, une société américaine.</li>
+    <li>Pour remplir les dates à ta place, l’app envoie les photos du document, ou la phrase dictée, à Anthropic, une société américaine.</li>
     <li>Anthropic lit le document et renvoie le résultat. Ses conditions prévoient une conservation limitée, et pas d’entraînement de ses modèles avec ces données.</li>
     <li>À chaque document, la lecture peut être coupée. Il reste alors dans l’app, et les dates se saisissent à la main.</li>
     <li>Aucun rappel n’est créé sans validation.</li></ul>
@@ -104,17 +108,19 @@ async function consentir(oui) { const v = oui ? new Date().toISOString() : null;
 // ---------- accueil ----------
 const nav = (ici) => h`<nav class="nav"><div><button class="onglet ${ici === 'accueil' && 'ici'}" data-a="accueil">${icone('calendrier')}À faire</button><button class="onglet ${ici === 'documents' && 'ici'}" data-a="documents">${icone('dossier')}Documents</button></div><button class="plus" data-a="ajouter" aria-label="Ajouter un document">${icone('plus')}</button></nav>`;
 const actionsNav = { accueil: () => accueil(), documents: () => ecranDocuments(), ajouter: () => choisirSource(), ouvrir: (id) => detail(id), reglages: () => reglages() };
-const sous = (d) => [d.titre, d.organisme].filter(Boolean).join(', ');
-const ligne = (d) => { const l = o.limite(d), n = l && o.ecart(o.aujourdhui(), l); return h`<button class="ligne" data-a="ouvrir" data-v="${d.id}">${vignette(d.type)}<span><b>${d.statut === 'actif' && l ? o.quoiFaire(d, l) : d.titre || 'Document à vérifier'}</b><span class="qui">${d.statut === 'actif' && l ? sous(d) : d.organisme || o.TYPES[d.type]}</span></span>${d.statut === 'fait' ? h`<span class="puce">Fait</span>` : d.statut === 'brouillon' ? h`<span class="puce proche">À vérifier</span>` : l && h`<span class="puce ${o.etat(n)}">${n < 0 ? (d.action === 'garantie' ? 'Terminée' : 'En retard') : o.duree(n)}</span>`}</button>`; };
+const quandDit = (d, l = o.limite(d)) => l ? 'Le ' + o.dateLongue(l) + (d.repete ? ', chaque année' : '') : '';
+const sous = (d) => d.type === 'evenement' ? quandDit(d) || 'Sans date' : [d.titre, d.organisme].filter(Boolean).join(', ');
+const passe = (d) => d.action === 'garantie' || d.action === 'evenement'; // rien à rattraper une fois la date passée
+const ligne = (d) => { const l = o.limite(d), n = l && o.ecart(o.aujourdhui(), l); return h`<button class="ligne" data-a="ouvrir" data-v="${d.id}">${vignette(d.type)}<span><b>${d.statut === 'actif' && l ? o.quoiFaire(d, l) : d.titre || 'Document à vérifier'}</b><span class="qui">${l && (d.statut === 'actif' || d.type === 'evenement') ? sous(d) : d.organisme || o.TYPES[d.type]}</span></span>${d.statut === 'fait' ? h`<span class="puce">Fait</span>` : d.statut === 'brouillon' ? h`<span class="puce proche">À vérifier</span>` : l && h`<span class="puce ${o.etat(n)}">${n < 0 ? (d.action === 'garantie' ? 'Terminée' : passe(d) ? 'Passé' : 'En retard') : o.duree(n)}</span>`}</button>`; };
 function accueil() {
   dernierEcran = 'accueil'; fermerFeuille();
   const t = o.aujourdhui();
-  const liste = docs.filter((d) => d.statut === 'actif' && o.limite(d) && !(d.action === 'garantie' && o.limite(d) < t)).sort((a, b) => o.limite(a) < o.limite(b) ? -1 : 1);
+  const liste = docs.filter((d) => d.statut === 'actif' && o.limite(d) && !(passe(d) && o.limite(d) < t)).sort((a, b) => o.limite(a) < o.limite(b) ? -1 : 1);
   const [un, ...reste] = liste, brouillons = docs.filter((d) => d.statut === 'brouillon' && d.id !== ajoutEnCours?.id);
   let grand = '';
   if (un) {
     const l = o.limite(un), n = o.ecart(t, l), payer = un.action === 'payer' && un.montant != null;
-    grand = h`<section class="urgent ${o.etat(n)}"><button class="haut" data-a="ouvrir" data-v="${un.id}"><span class="etat">${o.etatTexte(n)}${payer && h`, le ${o.dateCourte(l)}`}</span><h2>${payer ? 'Payer ' + o.argent(un) : o.quoiFaire(un, l)}</h2><p>${sous(un)}</p></button>${un.action !== 'garantie' && h`<button class="noir" data-a="fait" data-v="${un.id}">C’est fait</button>`}</section>`;
+    grand = h`<section class="urgent ${o.etat(n)}"><button class="haut" data-a="ouvrir" data-v="${un.id}"><span class="etat">${o.etatTexte(n)}${payer && h`, le ${o.dateCourte(l)}`}</span><h2>${payer ? 'Payer ' + o.argent(un) : o.quoiFaire(un, l)}</h2><p>${sous(un)}</p></button>${!passe(un) && h`<button class="noir" data-a="fait" data-v="${un.id}">C’est fait</button>`}</section>`;
   }
   rendre(h`<div class="defile"><div class="tete"><h1>À faire</h1><button class="rond" data-a="reglages" aria-label="Réglages">${icone('reglages')}</button></div>
     ${ajoutEnCours && h`<div class="bandeau"><b>Ajout non terminé</b><p>${ajoutEnCours.pages.length} page${ajoutEnCours.pages.length > 1 && 's'} sur ce téléphone.</p><button class="noir" data-a="reprendre">Reprendre</button></div>`}
@@ -123,7 +129,10 @@ function accueil() {
     ${!un && !brouillons.length && !ajoutEnCours && h`<div class="accueil-vide"><h2>${docs.length ? 'Rien à faire pour l’instant' : 'Un premier papier ?'}</h2><p>${docs.length ? 'Les prochaines échéances apparaîtront ici.' : 'Une facture, un contrat, un passeport. Une photo suffit.'}</p><button class="noir" data-a="ajouter">${icone('photo')}Ajouter un document</button></div>`}</div>${nav('accueil')}`,
   { ...actionsNav, fait: marquerFait, reprendre: () => ecranPages(ajoutEnCours), activer: activerRappels, plustard: () => { localStorage.setItem('rappels-plus-tard', String(Date.now())); accueil(); } });
 }
-async function marquerFait(id) { await enregistrer(docs.find((d) => d.id === id), { statut: 'fait' }); dire('C’est noté'); accueil(); }
+async function marquerFait(id) {
+  const e = docs.find((d) => d.id === id);
+  if (e.repete) { await enregistrer({ ...e, date_echeance: o.moinsMois(e.date_echeance, -12) }, { statut: 'actif' }); dire('Noté. Prochaine fois : ' + o.dateLongue(o.moinsMois(e.date_echeance, -12))); return accueil(); }
+  await enregistrer(docs.find((d) => d.id === id), { statut: 'fait' }); dire('C’est noté'); accueil(); }
 
 // ---------- notifications ----------
 const pushPossible = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
@@ -153,9 +162,38 @@ async function activerRappels() {
 const MAX = 15 * 1024 * 1024;
 function choisirSource(suite) {
   feuille('Ajouter', h`<button class="photo" data-a="photo">${icone('photo')}<span><b>Prendre en photo</b><span>${suite ? 'La page suivante' : 'Une ou plusieurs pages'}</span></span></button><div class="duo"><button data-a="image">${icone('image')}Image</button><button data-a="pdf">${icone('pdf')}PDF</button></div>
+    ${!suite && h`<button class="dicter" data-a="dicter">${icone('micro')}<span><b>Dicter</b><span>« 15 décembre, anniversaire de Michel »</span></span></button>`}
     <input type="file" id="f-photo" accept="image/*" capture="environment" hidden><input type="file" id="f-image" accept="image/*" multiple hidden><input type="file" id="f-pdf" accept="application/pdf" hidden>`,
-  { photo: () => $('#f-photo').click(), image: () => $('#f-image').click(), pdf: () => $('#f-pdf').click() });
+  { dicter: () => profil?.consentement_ia ? dicter() : explication(() => { accueil(); if (profil.consentement_ia) dicter(); }), photo: () => $('#f-photo').click(), image: () => $('#f-image').click(), pdf: () => $('#f-pdf').click() });
   $('#dessus').querySelectorAll('input[type=file]').forEach((i) => i.addEventListener('change', () => i.files.length && recevoir([...i.files], suite)));
+}
+const Ecoute = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Dans l'app installée sur iPhone, le micro direct ne répond pas : on passe par celui du clavier
+const microDirect = () => Ecoute && !iphone && !localStorage.getItem('micro-ko');
+function dicter(phrase = '') {
+  let ecoute = null;
+  feuille('Dicter', h`<label class="champ"><span id="aide-dictee">${microDirect() ? 'Parler ou écrire' : 'Toucher le micro du clavier, puis parler'}</span><textarea id="v" maxlength="300" enterkeyhint="done" placeholder="Devoir de japonais mardi prochain">${phrase}</textarea></label>
+    ${microDirect() && h`<button class="second" data-a="parler" style="margin:0 0 10px">${icone('micro')}<span id="etat-micro">Parler</span></button>`}<button class="noir" data-a="ok">Continuer</button>`, {
+    parler: () => {
+      if (ecoute) return ecoute.stop();
+      const avant = $('#v').value.trim(); ecoute = new Ecoute(); ecoute.lang = 'fr-FR'; ecoute.interimResults = true;
+      ecoute.onresult = (e) => { if ($('#v')) $('#v').value = [avant, [...e.results].map((r) => r[0].transcript).join('')].filter(Boolean).join(' ').slice(0, 300); };
+      ecoute.onerror = (e) => { if (e.error === 'service-not-allowed') { localStorage.setItem('micro-ko', '1'); $('[data-a=parler]')?.remove(); } if (e.error !== 'no-speech' && e.error !== 'aborted') dire(e.error === 'not-allowed' ? 'Le micro est bloqué. Écrire la phrase, ou l’autoriser.' : 'Le micro ne répond pas. Écrire la phrase.'); };
+      ecoute.onend = () => { ecoute = null; if ($('#etat-micro')) $('#etat-micro').textContent = 'Parler'; };
+      ecoute.start(); $('#etat-micro').textContent = 'J’écoute. Toucher pour arrêter';
+    },
+    ok: async () => {
+      const t = $('#v').value.trim(); if (!t) return dire('Dire ou écrire quelque chose');
+      ecoute?.abort(); $('#v').blur(); const b = $('#dessus .noir'); b.disabled = true; b.textContent = 'Un instant';
+      try {
+        const id = crypto.randomUUID(), r = await api.fonction('/dictee', { phrase: t, aujourdhui: o.aujourdhui() }, 45000);
+        await api.ajouter('documents', { id, ...r, texte: t }, 'id');
+        const [d] = await api.lireTable('documents', `id=eq.${id}&select=${COLONNES}`); remplacer(d); await detail(id);
+      } catch (e) { if (b.isConnected) { b.disabled = false; b.textContent = 'Continuer'; } throw e; }
+    }
+  });
+  const v = $('#v'); v.focus(); v.setSelectionRange(v.value.length, v.value.length);
+  v.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('#dessus .noir').click(); } });
 }
 async function recevoir(fichiers, suite) {
   const a = suite || { id: crypto.randomUUID(), user: api.moi().id, ia: !!profil?.consentement_ia, pages: [] };
@@ -228,42 +266,43 @@ async function detail(id, { lisible = true, locales } = {}) {
     const l = o.limite(d), n = l && o.ecart(o.aujourdhui(), l), pos = $('.page-doc')?.scrollTop || 0, r = o.datesRappels(d);
     const lignes = [
       ['date_document', () => info('Date du document', d.date_document && o.dateLongue(d.date_document), 'date_document')],
-      ['date_echeance', () => info(d.type === 'contrat' ? 'Fin du contrat' : 'Échéance', d.date_echeance && o.dateLongue(d.date_echeance), 'date_echeance')],
+      ['date_echeance', () => info(d.type === 'contrat' ? 'Fin du contrat' : d.type === 'evenement' ? 'Date' : 'Échéance', d.date_echeance && o.dateLongue(d.date_echeance), 'date_echeance')],
       ['preavis', () => d.type === 'contrat' || d.preavis_nombre ? info('Préavis', d.preavis_nombre && `${d.preavis_nombre} ${d.preavis_nombre === 1 ? d.preavis_unite.replace(/s$/, d.preavis_unite === 'mois' ? 's' : '') : d.preavis_unite}`, 'preavis') : ''],
       ['montant', () => info('Montant', [o.argent(d), d.montant_periode].filter(Boolean).join(' '), 'montant')]
-    ].sort((a, b) => d.incertains.includes(b[0]) - d.incertains.includes(a[0]));
-    rendre(h`<div class="page-doc"><button class="fond" data-a="voir" aria-label="Agrandir le document">${!pages.length ? '' : pages[0].mime === 'application/pdf' ? h`<span class="pdf">${icone('pdf')}Ouvrir le PDF</span>` : h`<img src="${urls[0]}" alt="">`}</button>
-      <div class="pan"><div class="nom">${(l ? sous(d) : d.organisme) || o.TYPES[d.type]}</div><h2>${o.quoiFaire(d, l)}</h2>
-      ${d.statut === 'fait' ? h`<p>C’est fait.</p>` : l && h`<p>${d.preavis_nombre ? `Fin le ${o.dateLongue(d.date_echeance)}, moins le préavis. ` : ''}${n < 0 && d.action === 'garantie' ? 'Garantie terminée.' : o.etatTexte(n) + '.'}</p>`}
+    ].filter(([c]) => d.type !== 'evenement' || c === 'date_echeance' || (c === 'montant' && d.montant != null)).sort((a, b) => d.incertains.includes(b[0]) - d.incertains.includes(a[0]));
+    rendre(h`<div class="page-doc ${d.dicte && 'dit'}"><button class="fond" data-a="voir" aria-label="Agrandir le document">${!pages.length ? '' : pages[0].mime === 'application/pdf' ? h`<span class="pdf">${icone('pdf')}Ouvrir le PDF</span>` : h`<img src="${urls[0]}" alt="">`}</button>
+      <div class="pan"><div class="nom">${(l && d.type !== 'evenement' ? sous(d) : d.organisme) || o.TYPES[d.type]}</div><h2>${o.quoiFaire(d, l)}</h2>
+      ${d.statut === 'fait' ? h`<p>C’est fait.</p>` : l && h`<p>${d.type === 'evenement' ? quandDit(d, l) + '. ' : ''}${d.preavis_nombre ? `Fin le ${o.dateLongue(d.date_echeance)}, moins le préavis. ` : ''}${n < 0 && passe(d) ? (d.action === 'garantie' ? 'Garantie terminée.' : 'C’est passé.') : o.etatTexte(n) + '.'}</p>`}
       ${!lisible && h`<div class="absente"><b>Photo difficile à lire</b><p style="margin-bottom:0">Tout vérifier, ou reprendre la photo.</p></div>`}
-      ${neuf && !l && !sansDate && h`<div class="absente"><b>${d.lu_par_ia ? 'Aucune date limite trouvée' : 'Quelle est la date limite ?'}</b><p>${d.note_date ? `Le document dit « ${d.note_date.replace(/[.\s]+$/, '')} ».` : d.lu_par_ia ? 'Le document n’en donne pas.' : 'Elle sert à créer les rappels.'}</p><div><button data-a="editer" data-v="date_echeance">Choisir une date</button><button data-a="sansdate">Sans date</button></div></div>`}
-      ${neuf && l && d.incertains.includes('date_echeance') && h`<div class="absente"><b>Date limite à vérifier</b><p style="margin-bottom:0">${d.note_date ? `Le document dit « ${d.note_date.replace(/[.\s]+$/, '')} ».` : 'Comparer avec le document.'}</p></div>`}
+      ${neuf && !l && !sansDate && h`<div class="absente"><b>${d.dicte ? 'Quelle date ?' : d.lu_par_ia ? 'Aucune date limite trouvée' : 'Quelle est la date limite ?'}</b><p>${d.note_date ? `${d.dicte ? 'Tu as dit' : 'Le document dit'} « ${d.note_date.replace(/[.\s]+$/, '')} ».` : d.lu_par_ia ? 'Le document n’en donne pas.' : 'Elle sert à créer les rappels.'}</p><div><button data-a="editer" data-v="date_echeance">Choisir une date</button><button data-a="sansdate">Sans date</button></div></div>`}
+      ${neuf && l && d.incertains.includes('date_echeance') && h`<div class="absente"><b>Date à vérifier</b><p style="margin-bottom:0">${d.note_date ? `${d.dicte ? 'Tu as dit' : 'Le document dit'} « ${d.note_date.replace(/[.\s]+$/, '')} ».` : 'Comparer avec le document.'}</p></div>`}
       <div class="infos">${lignes.map(([, f]) => f())}
+      ${l && d.type === 'evenement' && info('Répétition', d.repete ? 'Chaque année' : 'Une seule fois', 'repete')}
       ${l && d.statut !== 'fait' && info('Rappels', r.length ? o.enListe(r.map(o.dateCourte)) : 'Aucun rappel à venir', 'rappels', 'large')}
-      ${info('Titre', d.titre, 'titre')}${info('Organisme', d.organisme, 'organisme')}
-      ${info('Type', `${o.TYPES[d.type]}, ${o.ACTIONS[d.action].toLowerCase()}`, 'type', 'large')}${info('Résumé', d.resume, 'resume', 'large')}</div>
+      ${info('Titre', d.titre, 'titre')}${d.type !== 'evenement' && info('Organisme', d.organisme, 'organisme')}
+      ${info('Type', o.TYPES[d.type] + (d.type === d.action ? '' : ', ' + (d.type === 'evenement' && d.action === 'echeance' ? 'à faire avant la date' : o.ACTIONS[d.action].toLowerCase())), 'type', 'large')}${d.type !== 'evenement' && info('Résumé', d.resume, 'resume', 'large')}</div>
       <p class="aide">Toucher une information pour la corriger</p>
-      ${!neuf && h`<div class="trois">${d.statut === 'actif' && l && h`<button class="second" data-a="agenda">Calendrier</button>`}${d.date_echeance && h`<button class="second" data-a="renouveler">Renouveler</button>`}</div>${d.statut === 'fait' && h`<button class="second" data-a="refaire">Remettre à faire</button>`}<button class="second rouge" data-a="supprimer">Supprimer</button>`}</div></div>
+      ${!neuf && h`<div class="trois">${d.statut === 'actif' && l && h`<button class="second" data-a="agenda">Calendrier</button>`}${d.date_echeance && !d.repete && h`<button class="second" data-a="renouveler">Renouveler</button>`}</div>${d.statut === 'fait' && h`<button class="second" data-a="refaire">Remettre à faire</button>`}<button class="second rouge" data-a="supprimer">Supprimer</button>`}</div></div>
       <div class="barre"></div><button class="rond flot" style="left:16px" data-a="fermer" aria-label="Fermer">${icone('fermer')}</button><button class="rond flot" style="right:16px" data-a="voir" aria-label="Agrandir le document">${icone('agrandir')}</button>
-      ${neuf ? h`<div class="colle"><button class="noir" data-a="valider" ${(!d.titre || (!l && !sansDate)) && new Brut('disabled')}>${!d.titre && (l || sansDate) ? 'Ajouter un titre' : 'Valider'}</button></div>` : d.statut === 'actif' && d.action !== 'garantie' && h`<div class="colle"><button class="noir" data-a="fait">C’est fait</button></div>`}`, {
+      ${neuf ? h`<div class="colle"><button class="noir" data-a="valider" ${(!d.titre || (!l && !sansDate)) && new Brut('disabled')}>${!d.titre && (l || sansDate) ? 'Ajouter un titre' : 'Valider'}</button></div>` : d.statut === 'actif' && !passe(d) && h`<div class="colle"><button class="noir" data-a="fait">C’est fait</button></div>`}`, {
       voir: () => visionneuse(pages), editer: (c) => editer(d, c, async () => { if (c === 'date_echeance') sansDate = false; if (!neuf) Object.assign(d, await enregistrer(d)); dessiner(); }),
       sansdate: () => { sansDate = true; dessiner(); },
-      valider: async () => { await enregistrer(d, { statut: 'actif' }); dire('Document rangé'); accueil(); },
+      valider: async () => { await enregistrer(d, { statut: 'actif' }); dire(d.dicte ? 'C’est noté' : 'Document rangé'); accueil(); },
       fait: () => marquerFait(d.id), refaire: async () => { Object.assign(d, await enregistrer(d, { statut: 'actif' })); dessiner(); },
       fermer: () => neuf ? feuille('Fermer', h`<p>Ce document n’est pas validé. Aucun rappel ne sera créé.</p><button class="noir" data-a="garder">Finir plus tard</button><button class="second rouge" data-a="jeter">Supprimer</button>`, { garder: async () => { await enregistrer(d); accueil(); }, jeter: () => effacer(d, pages) }) : dernierEcran === 'documents' ? ecranDocuments() : accueil(),
       agenda: () => partager(new File([o.calendrier(d)], 'echeance.ics', { type: 'text/calendar' })),
       renouveler: () => feuille('Renouveler', h`<label class="champ"><span>Nouvelle échéance</span><input type="date" id="v" value="${o.moinsMois(d.date_echeance, -12)}"></label><button class="noir" data-a="ok">Renouveler</button>`, { ok: async () => { const v = $('#v').value; if (!v || v <= d.date_echeance) return dire('Choisir une date plus lointaine'); d.date_echeance = v; d.incertains = d.incertains.filter((x) => x !== 'date_echeance'); fermerFeuille(); Object.assign(d, await enregistrer(d, { statut: 'actif' })); dire('Échéance renouvelée'); dessiner(); } }),
-      supprimer: () => feuille('Supprimer ?', h`<p>Le document et ses pages seront effacés pour de bon.</p><button class="noir" data-a="oui">Supprimer</button><button class="second" data-a="fermer">Annuler</button>`, { oui: () => effacer(d, pages) })
+      supprimer: () => feuille('Supprimer ?', h`<p>${d.dicte ? 'Ce sera effacé pour de bon.' : 'Le document et ses pages seront effacés pour de bon.'}</p><button class="noir" data-a="oui">Supprimer</button><button class="second" data-a="fermer">Annuler</button>`, { oui: () => effacer(d, pages) })
     });
     const z = $('.page-doc'), barre = () => $('.barre').classList.toggle('vue', z.scrollTop > 150);
     z.addEventListener('scroll', barre, { passive: true }); z.scrollTop = pos; barre();
   }
   if (locales) { pages = locales.map((p) => ({ chemin: chemin({ id, user: api.moi().id }, p), mime: p.mime })); urls = [adresse(locales[0].blob)]; } // tout de suite, sans attendre le réseau
   dessiner();
-  if (locales) return;
+  if (locales || d.dicte) return;
   try { pages = await api.lireTable('pages', `document_id=eq.${id}&order=position&select=chemin,mime`); urls = await api.liens(pages.slice(0, 1).map((p) => p.chemin)); if ($('.page-doc') && !$('#dessus').innerHTML) dessiner(); } catch (e) { dire(phrase(e)); }
 }
-async function effacer(d, pages) { await api.supprimerFichiers(pages.map((p) => p.chemin)); await api.supprimer('documents', 'id=eq.' + d.id); docs = docs.filter((x) => x.id !== d.id); dire('Document supprimé'); dernierEcran === 'documents' ? ecranDocuments() : accueil(); }
+async function effacer(d, pages) { await api.supprimerFichiers(pages.map((p) => p.chemin)); await api.supprimer('documents', 'id=eq.' + d.id); docs = docs.filter((x) => x.id !== d.id); dire(d.dicte ? 'Supprimé' : 'Document supprimé'); dernierEcran === 'documents' ? ecranDocuments() : accueil(); }
 async function visionneuse(pages) {
   if (!pages.length) return;
   const u = await api.liens(pages.map((p) => p.chemin));
@@ -278,9 +317,10 @@ function editer(d, c, fini) {
   const F = {
     titre: () => feuille('Titre', h`<label class="champ"><span>Un nom court</span><input id="v" maxlength="120" value="${d.titre}"></label>${ok}`, { ok: () => { const v = $('#v').value.trim(); if (!v) return dire('Il faut un titre'); d.titre = v; return ferme('titre'); } }),
     organisme: () => feuille('Organisme', h`<label class="champ"><span>Entreprise ou administration</span><input id="v" maxlength="120" value="${d.organisme || ''}"></label>${ok}`, { ok: () => { d.organisme = $('#v').value.trim() || null; return ferme('organisme'); } }),
+    repete: () => feuille('Répétition', h`<button class="noir" data-a="an">Chaque année</button><button class="second" data-a="non">Une seule fois</button>`, { an: () => { d.repete = 'an'; return ferme('repete'); }, non: () => { d.repete = null; return ferme('repete'); } }),
     resume: () => feuille('Résumé', h`<label class="champ"><span>En une phrase</span><textarea id="v" maxlength="500">${d.resume || ''}</textarea></label>${ok}`, { ok: () => { d.resume = $('#v').value.trim() || null; return ferme('resume'); } }),
     date_document: () => feuille('Date du document', h`<label class="champ"><span>Date écrite dessus</span><input id="v" type="date" value="${d.date_document || ''}"></label>${ok}<button class="second" data-a="sans">Sans date</button>`, { ok: () => { d.date_document = $('#v').value || null; return ferme('date_document'); }, sans: () => { d.date_document = null; return ferme('date_document'); } }),
-    date_echeance: () => feuille(d.type === 'contrat' ? 'Fin du contrat' : 'Échéance', h`${d.autres_dates?.length > 0 && h`<p style="margin-bottom:8px">Autres dates lues</p><div class="options">${d.autres_dates.map((x) => h`<button class="option" data-a="prendre" data-v="${x.date}">${o.dateLongue(x.date)}${x.sens && ' : ' + x.sens}</button>`)}</div>`}<label class="champ"><span>${d.type === 'contrat' ? 'Sans enlever le préavis' : 'Date limite'}</span><input id="v" type="date" value="${d.date_echeance || ''}"></label>${ok}${d.date_echeance && h`<button class="second" data-a="sans">Sans échéance</button>`}`, {
+    date_echeance: () => feuille(d.type === 'contrat' ? 'Fin du contrat' : d.type === 'evenement' ? 'Date' : 'Échéance', h`${d.autres_dates?.length > 0 && h`<p style="margin-bottom:8px">Autres dates possibles</p><div class="options">${d.autres_dates.map((x) => h`<button class="option" data-a="prendre" data-v="${x.date}">${o.dateLongue(x.date)}${x.sens && ' : ' + x.sens}</button>`)}</div>`}<label class="champ"><span>${d.type === 'contrat' ? 'Sans enlever le préavis' : d.type === 'evenement' ? 'Quel jour ?' : 'Date limite'}</span><input id="v" type="date" value="${d.date_echeance || ''}"></label>${ok}${d.date_echeance && h`<button class="second" data-a="sans">Sans date</button>`}`, {
       prendre: (v) => { $('#v').value = v; }, ok: () => { const v = $('#v').value; if (!v) return dire('Choisir une date'); d.date_echeance = v; return ferme('date_echeance'); }, sans: () => { d.date_echeance = d.preavis_nombre = d.preavis_unite = null; return ferme('date_echeance'); } }),
     preavis: () => feuille('Préavis', h`<div class="deuxchamps"><label class="champ"><span>Durée</span><input id="v" type="number" inputmode="numeric" min="1" max="730" value="${d.preavis_nombre || ''}"></label><label class="champ"><span>Unité</span><select id="w">${choix({ jours: 'jours', semaines: 'semaines', mois: 'mois' }, d.preavis_unite || 'mois')}</select></label></div>${ok}<button class="second" data-a="sans">Sans préavis</button>`, { ok: () => { const v = +$('#v').value; if (!Number.isInteger(v) || v < 1 || v > 730) return dire('Indiquer une durée'); d.preavis_nombre = v; d.preavis_unite = $('#w').value; return ferme('preavis'); }, sans: () => { d.preavis_nombre = d.preavis_unite = null; return ferme('preavis'); } }),
     montant: () => feuille('Montant', h`<div class="deuxchamps"><label class="champ"><span>Somme</span><input id="v" inputmode="decimal" value="${d.montant == null ? '' : String(d.montant).replace('.', ',')}"></label><label class="champ"><span>Monnaie</span><select id="w">${choix(Object.fromEntries([...new Set(['EUR', 'USD', 'GBP', 'CHF', d.devise || 'EUR'])].map((x) => [x, x])), d.devise || 'EUR')}</select></label></div><label class="champ"><span>Fréquence</span><select id="x">${choix({ '': 'Une fois', 'par mois': 'Par mois', 'par an': 'Par an', ...(d.montant_periode && { [d.montant_periode]: d.montant_periode }) }, d.montant_periode || '')}</select></label>${ok}<button class="second" data-a="sans">Sans montant</button>`, { ok: () => { const v = parseFloat($('#v').value.replace(/[\s\u00a0\u202f]/g, '').replace(',', '.')); if (!isFinite(v)) return dire('Indiquer une somme'); d.montant = Math.round(v * 100) / 100; d.devise = $('#w').value; d.montant_periode = $('#x').value || null; return ferme('montant'); }, sans: () => { d.montant = d.devise = d.montant_periode = null; return ferme('montant'); } }),
@@ -357,6 +397,10 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
   navigator.serviceWorker.addEventListener('message', async (e) => { if (e.data?.ouvrir && api.moi()) { await charger().catch(() => {}); detail(e.data.ouvrir); } });
 }
+// Les panneaux restent au-dessus du clavier de l'iPhone
+const vv = window.visualViewport;
+const clavier = () => document.documentElement.style.setProperty('--clavier', Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop)) + 'px');
+vv?.addEventListener('resize', clavier); vv?.addEventListener('scroll', clavier);
 let jour = o.aujourdhui();
 document.addEventListener('visibilitychange', async () => { // nouveau jour ou retour dans l'app
   if (document.hidden || !api.moi() || $('#dessus').innerHTML || !$('.nav')) return;

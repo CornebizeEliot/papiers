@@ -142,3 +142,6 @@ input[type=date]{display:block;min-width:0;text-align:left}input::-webkit-date-a
 .barre{position:absolute;top:0;left:0;right:0;height:calc(var(--haut) + 62px);background:linear-gradient(#fff calc(100% - 14px),#fff0);opacity:0;pointer-events:none;transition:opacity .15s}.barre.vue{opacity:1}
 .urgent+.bandeau{margin-top:14px}
 .ligne+.urgent{margin-top:12px}
+.dicter{display:flex;align-items:center;gap:14px;width:100%;margin-top:10px;background:var(--clair);border-radius:24px;padding:16px 18px;min-height:72px}.dicter b{display:block;font-size:18px;font-weight:600}.dicter span span{color:var(--gris);font-size:15px}.dicter svg{width:28px;height:28px;flex:none}
+.feuille{bottom:var(--clavier,0px);transition:bottom .15s}
+.page-doc.dit .fond,.dit~.flot[aria-label^=Agrandir]{display:none}.page-doc.dit .pan{margin-top:0;padding-top:calc(var(--haut) + 74px)}.page-doc.dit .pan h2{font-size:36px}

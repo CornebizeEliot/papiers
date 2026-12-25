@@ -14,12 +14,12 @@ export const dateCourte = (s) => s.slice(0, 4) === aujourdhui().slice(0, 4) ? jo
 export const duree = (n) => n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : n < 60 ? n + N + 'jours' : n < 730 ? Math.floor(n / 30.44) + N + 'mois' : Math.floor(n / 365.25) + N + 'ans';
 export const etat = (n) => n < 0 ? 'retard' : n <= 30 ? 'proche' : 'loin';
 export const etatTexte = (n) => n < 0 ? `En retard de ${-n}${N}jour${n < -1 ? 's' : ''}` : n === 0 ? 'Aujourd’hui' : n === 1 ? 'Demain' : 'Dans ' + duree(n);
-export const TYPES = { contrat: 'Contrat', facture: 'Facture', identite: 'Pièce d’identité', garantie: 'Garantie', courrier: 'Courrier', autre: 'Autre' };
-export const ACTIONS = { resilier: 'Résilier', payer: 'Payer', renouveler: 'Renouveler', repondre: 'Répondre', garantie: 'Fin de garantie', echeance: 'Simple échéance' };
-export const actionParType = { contrat: 'resilier', facture: 'payer', identite: 'renouveler', garantie: 'garantie', courrier: 'repondre', autre: 'echeance' };
-export const rappelsParType = (t) => t === 'identite' ? [180, 30, 7, 1] : [30, 7, 1];
+export const TYPES = { contrat: 'Contrat', facture: 'Facture', identite: 'Pièce d’identité', garantie: 'Garantie', courrier: 'Courrier', evenement: 'Événement', autre: 'Autre' };
+export const ACTIONS = { resilier: 'Résilier', payer: 'Payer', renouveler: 'Renouveler', repondre: 'Répondre', garantie: 'Fin de garantie', echeance: 'Simple échéance', evenement: 'Événement' };
+export const actionParType = { contrat: 'resilier', facture: 'payer', identite: 'renouveler', garantie: 'garantie', courrier: 'repondre', evenement: 'evenement', autre: 'echeance' };
+export const rappelsParType = (t) => t === 'identite' ? [180, 30, 7, 1] : t === 'evenement' ? [7, 1, 0] : [30, 7, 1];
 export function quoiFaire(d, date = limite(d)) {
-  if (!date) return d.titre || 'Nouveau document';
+  if (!date || d.type === 'evenement' || d.action === 'evenement') return d.titre || (d.dicte ? 'Sans titre' : 'Nouveau document');
   if (d.action === 'garantie') return 'Garantie jusqu’au' + N + dateCourte(date);
   if (d.action === 'echeance') return 'Échéance le' + N + dateCourte(date);
   return ACTIONS[d.action] + ' avant le' + N + dateCourte(date);
@@ -30,8 +30,8 @@ export const datesRappels = (d) => { const l = limite(d), a = aujourdhui(); retu
 
 export function calendrier(d) {
   const l = limite(d), z = (s) => String(s).replace(/([\\;,])/g, '\\$1').replace(/\r?\n/g, '\\n'), c = (s) => s.replace(/-/g, '');
-  const titre = `${ACTIONS[d.action]} : ${d.titre}`;
-  const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Papiers//FR', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + d.id + '@papiers', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;VALUE=DATE:' + c(l), 'DTEND;VALUE=DATE:' + c(plusJours(l, 1)), 'SUMMARY:' + z(titre), 'DESCRIPTION:' + z([d.organisme, d.resume].filter(Boolean).join('. ')), 'TRANSP:TRANSPARENT',
+  const titre = d.type === 'evenement' ? d.titre : `${ACTIONS[d.action]} : ${d.titre}`;
+  const lignes = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Papiers//FR', 'METHOD:PUBLISH', 'BEGIN:VEVENT', 'UID:' + d.id + '@papiers', 'DTSTAMP:' + new Date().toISOString().replace(/[-:]|\.\d+/g, ''), 'DTSTART;VALUE=DATE:' + c(l), 'DTEND;VALUE=DATE:' + c(plusJours(l, 1)), 'SUMMARY:' + z(titre), 'DESCRIPTION:' + z([d.organisme, d.resume].filter(Boolean).join('. ')), 'TRANSP:TRANSPARENT', ...(d.repete === 'an' ? ['RRULE:FREQ=YEARLY'] : []),
     ...d.rappels.flatMap((j) => ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + z(titre), 'TRIGGER:' + (j ? `-P${j - 1}DT15H` : 'PT9H'), 'END:VALARM']), 'END:VEVENT', 'END:VCALENDAR'];
   const o = new TextEncoder();
   const plier = (s) => { const r = []; let b = ''; for (const ch of s) { if (o.encode(b + ch).length > 73) { r.push(b); b = ' '; } b += ch; } return [...r, b].join('\r\n'); };
